@@ -1,3 +1,4 @@
+---
 name: selftest
 
 on:
@@ -5,13 +6,25 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install ruff
+        run: pip install ruff
+      - name: Lint helper scripts
+        run: ruff check skills/universal-game-localization/scripts
+
   selftest:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
-        python: ["3.10", "3.12"]
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+        python: ["3.10", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -21,3 +34,4 @@ jobs:
         run: python skills/universal-game-localization/scripts/selftest.py
       - name: Run engine adapter self-test
         run: python skills/universal-game-localization/scripts/selftest_adapters.py
+---
