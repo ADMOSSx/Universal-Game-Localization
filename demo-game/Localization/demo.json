@@ -1,0 +1,7 @@
+{
+  "welcome": "Welcome to the Demo Valley",
+  "press_start": "Press Start to begin",
+  "options": "Options",
+  "quit_confirm": "Quit the demo?",
+  "score": "Your demo score is {score} points"
+}
