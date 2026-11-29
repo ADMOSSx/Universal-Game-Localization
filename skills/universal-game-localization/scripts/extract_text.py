@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Extract translatable strings from supported plain-text game files (read-only source)."""
+"""Extract translatable strings from supported plain-text game files (read-only source).
+
+Supported formats: .ini/.int/.properties/.lng, .json, .csv/.tsv, .txt,
+.po/.pot (gettext), .xml, and .yaml/.yml. .po/.pot files are always treated
+as localization files; .xml/.yaml/.yml (like .json/.csv/.txt) are only
+extracted when the path has a localization hint or is given with --include.
+"""
 from pathlib import Path
 import argparse
 import fnmatch
@@ -16,7 +22,7 @@ import _textio as T
 LOC_WORDS = ("local", "lang", "i18n", "l10n", "subtitle", "dialog", "translation", "caption")
 # Generic words must be a whole token, otherwise Textures/ or Context/ would match "text".
 LOC_TOKENS = {"string", "strings", "text", "texts"}
-LOC_EXTS = {".int", ".lng", ".properties"}
+LOC_EXTS = {".int", ".lng", ".properties", ".po", ".pot"}
 
 
 def has_localization_hint(rel):
@@ -187,3 +193,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
