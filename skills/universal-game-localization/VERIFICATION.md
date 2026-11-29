@@ -17,7 +17,7 @@ The workflow publishes the installable ZIP only after all four matrix jobs succe
 
 ## Real-game evidence and scope
 
-The repository currently records one community game report: **Hollow Knight 1.5**. Arabic is reported as partially working in-game. That extraction/injection experiment used separate UnityPy scripts, not this repository's core text extractor. See `docs/SUPPORTED_GAMES.md` for the exact scope and remaining issues.
+The repository currently records two community game reports: **Hollow Knight 1.5** and **Librerama 0.7.0**. Hollow Knight 1.5 Arabic is reported as partially working in-game; that extraction/injection experiment used separate UnityPy scripts, not this repository's core text extractor. Librerama 0.7.0 (Godot 4.6.2) Arabic is verified in the tested main-menu/settings screens. See `docs/SUPPORTED_GAMES.md` for the exact scope and remaining issues.
 
 The automated suite uses synthetic fixtures. It does not run a game executable, install a patch, or prove semantic translation quality or in-game font/rendering behavior. Arabic is the only language with dedicated RTL checks and test-suite coverage; other target languages remain unverified.
 
