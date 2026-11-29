@@ -100,7 +100,7 @@ def main():
         run(HERE / "expand_translations.py", dedupe_source, unique_return,
             "--map", dedupe_map, "--out", expanded_path, expect=1)
         tampered_source = ws / "tampered_dedupe_source.json"
-        tampered_source.write_text(dedupe_source.read_text(encoding="utf-8").replace('"Start"', '"Begin"', 1),
+        tampered_source.write_text(dedupe_source.read_text(encoding="utf-8").replace(\u0027"Start"\u0027, \u0027"Begin"\u0027, 1),
                                    encoding="utf-8")
         run(HERE / "expand_translations.py", tampered_source, unique_return,
             "--map", dedupe_map, "--out", ws / "should_not_expand.json", expect=1)
@@ -133,7 +133,7 @@ def main():
             d = json.loads(b.read_text(encoding="utf-8"))
             # Compact AI responses keep only IDs and translated text; metadata is restored by merge.
             compact_entries = [
-                {"id": e["id"], "translation": f"مرحبا {{0}} عنصر {e['id']}\n"}
+                {"id": e["id"], "translation": f"مرحبا {{0}} عنصر {e[\u0027id\u0027]}\n"}
                 for e in d["entries"]
             ]
             compact = {"entries": compact_entries}
@@ -153,16 +153,16 @@ def main():
         markup = {"entries": [{"id": "m1", "original": "<b>Hello</b>", "translation": "</b>Hello<b>"}]}
         markup_path = ws / "markup.json"; markup_path.write_text(json.dumps(markup), encoding="utf-8")
         run(HERE / "validate_translations.py", markup_path, "--report", ws / "v3.txt", expect=2)
-        json_text = '{"menu.title":"Main","menu":{"title":"Settings"},"a/b":"Slash","a~b":"Tilde"}'
+        json_text = \u0027{"menu.title":"Main","menu":{"title":"Settings"},"a/b":"Slash","a~b":"Tilde"}\u0027
         _, json_items = T.json_parse(json_text, {})
         json_ids = [item["sid"] for item in json_items]
         assert len(json_ids) == len(set(json_ids)) == 4, json_ids
         assert B.estimated_tokens("مرحبا") >= 5  # conservative multilingual estimate
         assert "json:/menu.title" in json_ids and "json:/menu/title" in json_ids
         assert "json:/a~1b" in json_ids and "json:/a~0b" in json_ids
-        root_data, root_items = T.json_parse('"Top-level dialogue"', {})
+        root_data, root_items = T.json_parse(\u0027"Top-level dialogue"\u0027, {})
         assert root_items[0]["sid"] == "json:@root"
-        root_patched, root_count, _ = T.json_apply('"Top-level dialogue"', {},
+        root_patched, root_count, _ = T.json_apply(\u0027"Top-level dialogue"\u0027, {},
                                                     {"json:@root": "ترجمة"})
         assert root_count == 1 and json.loads(root_patched) == "ترجمة"
         csv_opts = {"delim": "comma", "no_header": False, "csv_id_col": "id", "csv_col": "text"}
@@ -172,9 +172,9 @@ def main():
 
         # --- plain-text extract -> inject round trip (identity must reproduce files byte-for-byte) ---
         rt = t / "rt"; (rt / "Localization").mkdir(parents=True)
-        (rt / "Localization" / "Game.int").write_bytes(b"\xff\xfe" + "[Menu]\r\nPlay=\"Play Game\"\r\nQuit=Quit now\r\n; note\r\n[Menu]\r\nPlay=Again\r\n".encode("utf-16-le"))
-        (rt / "Localization" / "ui.json").write_bytes(b'{\r\n  "title": "Main Menu",\r\n  "items": [\r\n    "Start",\r\n    "Options"\r\n  ],\r\n  "icon": "menu.png"\r\n}\r\n')
-        (rt / "Localization" / "ui_lf.json").write_bytes(b'{\n  "name": "Hero",\n  "tip": "Press Start"\n}\n')
+        (rt / "Localization" / "Game.int").write_bytes(b"\xff\xfe" + "[Menu]\r\nPlay=\u0022Play Game\u0022\r\nQuit=Quit now\r\n; note\r\n[Menu]\r\nPlay=Again\r\n".encode("utf-16-le"))
+        (rt / "Localization" / "ui.json").write_bytes(b\u0027{\r\n  "title": "Main Menu",\r\n  "items": [\r\n    "Start",\r\n    "Options"\r\n  ],\r\n  "icon": "menu.png"\r\n}\r\n\u0027)
+        (rt / "Localization" / "ui_lf.json").write_bytes(b\u0027{\n  "name": "Hero",\n  "tip": "Press Start"\n}\n\u0027)
         (rt / "Localization" / "t.csv").write_bytes(b"id,text\r\na1,Hello there\r\na2,Goodbye\r\n")
         (rt / "Localization" / "lines.txt").write_bytes(b"First line\nSecond line\n")
         out = run(HERE / "extract_text.py", rt, "--out", t / "n" / "strings.json")
@@ -207,9 +207,126 @@ def main():
         (rt / "Localization" / "Game.int").write_bytes(source_bytes)
         run(HERE / "inject_text.py", t / "n" / "ar.json", "--files", t / "n" / "files.json", "--out", rt / "bad", "--src-root", rt, expect=1)
 
+        # --- PO / XML / YAML extract -> inject round trips (identity must reproduce files byte-for-byte) ---
+        # NOTE: inject_text.py only accepts ini/json/csv/txt adapters, so these
+        # formats round-trip through the _textio adapters directly (T.po_apply /
+        # T.xml_apply / T.yaml_apply), the same functions inject_text.py delegates to.
+        po_root = t / "po-rt"; (po_root / "Localization").mkdir(parents=True)
+        po_text = (
+            \u0027msgid ""\n\u0027
+            \u0027msgstr ""\n\u0027
+            \u0027"Project-Id-Version: Test 1.0\\n"\n\u0027
+            \u0027"Content-Type: text/plain; charset=UTF-8\\n"\n\u0027
+            "\n"
+            \u0027msgid "Hello"\n\u0027
+            \u0027msgstr "Hello"\n\u0027
+            "\n"
+            \u0027msgid "First line\\n"\n\u0027
+            \u0027"Second line"\n\u0027
+            \u0027msgstr "First line\\n"\n\u0027
+            \u0027"Second line"\n\u0027
+            "\n"
+            \u0027msgid "One apple"\n\u0027
+            \u0027msgid_plural "%d apples"\n\u0027
+            \u0027msgstr[0] "One apple"\n\u0027
+            \u0027msgstr[1] "%d apples"\n\u0027
+        )
+        (po_root / "Localization" / "strings.po").write_text(po_text, encoding="utf-8")
+        out = run(HERE / "extract_text.py", po_root, "--out", t / "po-n" / "strings.json")
+        assert "3 strings from 1 file(s)" in out, out
+        po_data = json.loads((t / "po-n" / "strings.json").read_text(encoding="utf-8"))
+        po_ids = [e["id"] for e in po_data["entries"]]
+        assert po_ids == ["Localization/strings.po::po:0", "Localization/strings.po::po:1",
+                          "Localization/strings.po::po:2"], po_ids
+        assert [e["original"] for e in po_data["entries"]] == [
+            "Hello", "First line\nSecond line", "One apple"], po_data["entries"]
+        _, po_items = T.po_parse(po_text, {})
+        po_ident = {it["sid"]: (it["msgstr"] if it.get("plural") else it["original"]) for it in po_items}
+        po_rt, po_applied, po_skipped = T.po_apply(po_text, {}, po_ident)
+        assert po_applied == 0 and not po_skipped and po_rt == po_text, "PO identity round trip differs"
+        po_changed, po_applied, po_skipped = T.po_apply(po_text, {}, {
+            "po:0": "مرحبا", "po:1": "سطر أول\nسطر ثانٍ",
+            "po:2": ["تفاحة واحدة", "%d تفاحات"]})
+        assert po_applied == 3 and not po_skipped, (po_applied, po_skipped)
+        assert \u0027"مرحبا"\u0027 in po_changed and \u0027"تفاحة واحدة"\u0027 in po_changed
+        assert \u0027"Project-Id-Version: Test 1.0\\n"\u0027 in po_changed and \u0027msgid "Hello"\u0027 in po_changed
+        for bad_po in (\u0027msgstr "Orphan"\n\u0027, \u0027msgid "Unbalanced\n\u0027):
+            try:
+                T.po_parse(bad_po, {})
+            except ValueError:
+                pass
+            else:
+                assert False, f"malformed PO was accepted: {bad_po!r}"
+
+        xml_root = t / "xml-rt"; (xml_root / "Localization").mkdir(parents=True)
+        xml_text = (
+            \u0027<?xml version="1.0" encoding="UTF-8"?>\n\u0027
+            "<root>\n"
+            \u0027  <child title="Welcome">Hello world</child>\n\u0027
+            \u0027  <child title="Goodbye">Farewell</child>\n\u0027
+            \u0027  <note label="Tip">Press Start</note>\n\u0027
+            "</root>\n"
+        )
+        (xml_root / "Localization" / "strings.xml").write_text(xml_text, encoding="utf-8")
+        out = run(HERE / "extract_text.py", xml_root, "--out", t / "xml-n" / "strings.json")
+        assert "6 strings from 1 file(s)" in out, out
+        xml_data = json.loads((t / "xml-n" / "strings.json").read_text(encoding="utf-8"))
+        xml_ids = [e["id"] for e in xml_data["entries"]]
+        assert xml_ids == [
+            "Localization/strings.xml::xml:/root/child[1]/@title",
+            "Localization/strings.xml::xml:/root/child[1]",
+            "Localization/strings.xml::xml:/root/child[2]/@title",
+            "Localization/strings.xml::xml:/root/child[2]",
+            "Localization/strings.xml::xml:/root/note/@label",
+            "Localization/strings.xml::xml:/root/note"], xml_ids
+        _, xml_items = T.xml_parse(xml_text, {})
+        xml_ident = {it["sid"]: it["original"] for it in xml_items}
+        xml_rt, xml_applied, xml_skipped = T.xml_apply(xml_text, {}, xml_ident)
+        assert xml_applied == 0 and not xml_skipped and xml_rt == xml_text, "XML identity round trip differs"
+        xml_changed, xml_applied, xml_skipped = T.xml_apply(xml_text, {}, {
+            "xml:/root/child[1]": "مرحبا بالعالم", "xml:/root/child[1]/@title": "أهلا"})
+        assert xml_applied == 2 and not xml_skipped, (xml_applied, xml_skipped)
+        assert "مرحبا بالعالم" in xml_changed and \u0027title="أهلا"\u0027 in xml_changed
+        assert "Farewell" in xml_changed and \u0027label="Tip"\u0027 in xml_changed
+
+        yaml_root = t / "yaml-rt"; (yaml_root / "Localization").mkdir(parents=True)
+        yaml_text = (
+            "menu:\n"
+            "  title: Main Menu\n"
+            "  items:\n"
+            "    - Start Game\n"
+            "    - Options\n"
+            "  tip: Press Start\n"
+        )
+        (yaml_root / "Localization" / "strings.yaml").write_text(yaml_text, encoding="utf-8")
+        out = run(HERE / "extract_text.py", yaml_root, "--out", t / "yaml-n" / "strings.json")
+        assert "4 strings from 1 file(s)" in out, out
+        yaml_data = json.loads((t / "yaml-n" / "strings.json").read_text(encoding="utf-8"))
+        yaml_ids = [e["id"] for e in yaml_data["entries"]]
+        assert yaml_ids == [
+            "Localization/strings.yaml::yaml:/menu/title",
+            "Localization/strings.yaml::yaml:/menu/items[0]",
+            "Localization/strings.yaml::yaml:/menu/items[1]",
+            "Localization/strings.yaml::yaml:/menu/tip"], yaml_ids
+        _, yaml_items = T.yaml_parse(yaml_text, {})
+        yaml_ident = {it["sid"]: it["original"] for it in yaml_items}
+        yaml_rt, yaml_applied, yaml_skipped = T.yaml_apply(yaml_text, {}, yaml_ident)
+        assert yaml_applied == 0 and not yaml_skipped and yaml_rt == yaml_text, "YAML identity round trip differs"
+        yaml_changed, yaml_applied, yaml_skipped = T.yaml_apply(yaml_text, {}, {
+            "yaml:/menu/title": "القائمة الرئيسية", "yaml:/menu/items[0]": "ابدأ اللعبة"})
+        assert yaml_applied == 2 and not yaml_skipped, (yaml_applied, yaml_skipped)
+        assert "title: القائمة الرئيسية" in yaml_changed and "- ابدأ اللعبة" in yaml_changed
+        assert "  tip: Press Start" in yaml_changed and "    - Options" in yaml_changed
+        try:
+            T.yaml_parse("base: &anchor Hello\ncopy: *anchor\n", {})
+        except ValueError:
+            pass
+        else:
+            assert False, "YAML with anchor/alias was accepted"
+
         # A source file named PATCH_MANIFEST.json must not overwrite the generated manifest.
         conflict_game = t / "conflict-game"; conflict_game.mkdir()
-        (conflict_game / "PATCH_MANIFEST.json").write_text('{"hello":"Hello"}', encoding="utf-8")
+        (conflict_game / "PATCH_MANIFEST.json").write_text(\u0027{"hello":"Hello"}\u0027, encoding="utf-8")
         conflict_norm = t / "conflict-normalized"; conflict_norm.mkdir()
         conflict_strings = conflict_norm / "strings.json"
         run(HERE / "extract_text.py", conflict_game, "--include", "PATCH_MANIFEST.json",
@@ -328,7 +445,7 @@ def main():
         assert V.tokens("Reach 100% completion") == V.tokens("حقق 100% اكتمال"), "percent+space treated as printf"
         assert V.tokens("Press %s now") != V.tokens("اضغط الآن") and V.tokens("Value %.2f") == V.tokens("القيمة %.2f")
 
-        # --- dedupe must ignore per-entry identity metadata (e.g. an extractor's "key") but respect max_* limits ---
+        # --- dedupe must ignore per-entry identity metadata (e.g. an extractor\u0027s "key") but respect max_* limits ---
         dd = t / "dd"; dd.mkdir()
         mk = lambda i, orig, meta: {"id": f"s:{i}", "source_file": "f.assets:S", "context": "ui", "original": orig,
                                     "translation": "", "status": "untranslated", "metadata": meta}
@@ -408,9 +525,9 @@ def main():
             "--report", t / "cs.txt")                  # compact reply: original comes from the source
 
         hg = t / "hint-game"; (hg / "Textures").mkdir(parents=True); (hg / "Strings").mkdir()
-        (hg / "Textures" / "atlas.json").write_text('{"name":"Hello there"}', encoding="utf-8")
+        (hg / "Textures" / "atlas.json").write_text(\u0027{"name":"Hello there"}\u0027, encoding="utf-8")
         run(HERE / "extract_text.py", hg, "--out", t / "hn" / "strings.json", expect=1)   # Textures/ is noise
-        (hg / "Strings" / "ui.json").write_text('{"title":"Main Menu"}', encoding="utf-8")
+        (hg / "Strings" / "ui.json").write_text(\u0027{"title":"Main Menu"}\u0027, encoding="utf-8")
         out = run(HERE / "extract_text.py", hg, "--out", t / "hn" / "strings.json")
         assert "1 strings from 1 file(s)" in out, out
 
