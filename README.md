@@ -98,7 +98,7 @@ Paste this into OpenCode (or another coding agent):
 <details>
 <summary><b>📦 Manual install / update</b></summary>
 
-Download the latest [v1.3.0 release ZIP](https://github.com/ADMOSSx/Universal-Game-Localization/releases/download/v1.4.0/universal-game-localization-1.4.0.zip). Extract the <code>universal-game-localization</code> folder and replace the previous installed folder with the complete new folder. Do not copy only <code>SKILL.md</code>: scripts, references and templates are required. The usual OpenCode global location on Windows is <code>%USERPROFILE%\.config\opencode\skills\universal-game-localization\</code>. Restart OpenCode after replacing it. Per-project installs (<code>.opencode/skills/</code>) also work; see the [OpenCode skills docs](https://opencode.ai/docs/skills).
+Download the latest [v1.4.0 release ZIP](https://github.com/ADMOSSx/Universal-Game-Localization/releases/download/v1.4.0/universal-game-localization-1.4.0.zip). Extract the <code>universal-game-localization</code> folder and replace the previous installed folder with the complete new folder. Do not copy only <code>SKILL.md</code>: scripts, references and templates are required. The usual OpenCode global location on Windows is <code>%USERPROFILE%\.config\opencode\skills\universal-game-localization\</code>. Restart OpenCode after replacing it. Per-project installs (<code>.opencode/skills/</code>) also work; see the [OpenCode skills docs](https://opencode.ai/docs/skills).
 
 </details>
 
@@ -139,6 +139,8 @@ flowchart LR
 ```
 
 **Through your agent (recommended):** install, restart, and use the prompt from the Install section. The skill walks through every step and asks who should translate.
+
+Want a quick trial first? The [demo-game](demo-game/README.md) fixture is a tiny synthetic game you can run the whole pipeline on in minutes.
 
 <details>
 <summary><b>⌨️ Prefer the command line? The whole pipeline in 8 commands</b></summary>
@@ -192,7 +194,7 @@ Version **1.4.0** focuses on lower translation overhead, clearer progress and st
 - **Stronger release checks:** package verification rejects symlinked directories, and automatic return-round discovery sorts numbered folders in the correct order.
 - **Expanded regression coverage:** the release workflow checks the manifest, compiles helpers and runs the full synthetic suite plus engine-adapter tests on Windows and Ubuntu with Python 3.10 and 3.12.
 
-**Real-game status:** the repository still records one community game report — Hollow Knight, with Arabic working partially. That run used separate UnityPy scripts, not this repository's core extractor. CI tests are synthetic and do not replace testing a game in-game.
+**Real-game status:** the repository records two community game reports — Librerama 0.7.0 (Godot 4.6.2; Arabic verified in the tested main-menu/settings screens) and Hollow Knight, with Arabic working partially. The Hollow Knight run used separate UnityPy scripts, not this repository's core extractor. CI tests are synthetic and do not replace testing a game in-game.
 
 See the [v1.3.0 release](https://github.com/ADMOSSx/Universal-Game-Localization/releases/tag/v1.3.0) for the Manual Handoff workflow introduced there, and the full [CHANGELOG](CHANGELOG.md).
 
@@ -375,7 +377,7 @@ It is a **read-only layout classifier**, not a universal archive extractor. It c
 | **Unity** | UnityPlayer / globalgamemanagers / <code>*_Data</code>, Mono assemblies, IL2CPP markers such as <code>GameAssembly.dll</code> and <code>global-metadata.dat</code> | <code>.assets</code>, <code>.bundle</code> and <code>.resource</code> files remain opaque to the adapter. <code>unity_fonts.py</code> is a separate optional helper. |
 | **Unreal Engine 3** | <code>.upk</code>, <code>CookedPC</code>, <code>Localization/*.int</code> | Some <code>.int</code> files are plain text and can be extracted when encoding/syntax are supported. |
 | **Unreal Engine 4/5** | <code>.uasset</code>, <code>.umap</code>, <code>.locres</code>, <code>.locmeta</code>, <code>Content/Paks</code>, <code>.utoc</code> and <code>.ucas</code> | <code>.pak</code> / IoStore containers and localization resources are not extracted by the core text extractor. Paired <code>.utoc</code> + <code>.ucas</code> is an IoStore clue, not proof of a specific engine version. |
-| **Godot** | <code>project.godot</code>, PCK magic header <code>GDPC</code>, project name/version clues and locale candidates | <code>.po</code> / <code>.pot</code> are detected but gettext PO is not parsed by the core extractor. <code>.pck</code> and <code>.translation</code> resources are not unpacked. |
+| **Godot** | <code>project.godot</code>, PCK magic header <code>GDPC</code>, project name/version clues and locale candidates | <code>.po</code> / <code>.pot</code> are detected and gettext PO parsing is now supported by the core extractor. <code>.pck</code> and <code>.translation</code> resources are not unpacked. |
 
 The adapter report includes the primary and other detected engines, confidence, evidence, runtime clues, localization candidates, opaque asset paths, core-readable formats, safe next steps and limitations. Read <code>skills/universal-game-localization/references/engine-adapters.md</code> for the full detection notes.
 
@@ -419,9 +421,11 @@ Core scripts use the Python standard library and run locally with **0 AI-token c
 | <code>resume_batches.py</code> | Builds pending-only batches from multiple partial return folders while preserving original IDs and filenames. |
 | <code>merge_translations.py</code> | Merges compact <code>id</code> + <code>translation</code> replies by ID and restores the untouched source metadata. Later non-blank rounds can update earlier results. |
 | <code>expand_translations.py</code> | Restores all original IDs after deduplication using the verified dedupe map. |
-| <code>validate_translations.py</code> | Checks placeholders, markup, mojibake, whitespace, untranslated text, Arabic/RTL issues and length risks. |
+| <code>validate_translations.py</code> | Checks placeholders, markup, mojibake, whitespace, untranslated text, Arabic/RTL issues and length risks. <code>--glossary</code> enforces required terms from a glossary file (see <code>templates/GLOSSARY_TEMPLATE.json</code>). |
 | <code>inject_text.py</code> | Verifies source hashes and safe relative paths, then writes translated copies and a patch manifest. |
+| <code>cli.py</code> | The <code>ugl</code> command-line dispatcher for the pipeline scripts. |
 | <code>unity_fonts.py</code> | Optional Unity helper: lists Font assets in <code>.assets</code> files and missing characters. Requires <code>UnityPy</code> + <code>fontTools</code>; tested on one real file, not part of CI. |
+| <code>unity_assets.py</code> | Read-only Unity TextAsset lister. Requires <code>UnityPy</code>. |
 | <code>arabic_legacy.py</code> | Legacy Arabic scan and logical / visual conversion helpers. |
 | <code>arabic_lint.py</code> | Lints Arabic text and localization corpora, including legacy content. |
 | <code>vcdiff_decode.py</code> | Static VCDIFF inspection / decoding for supported uncompressed default-table data. |
@@ -442,7 +446,8 @@ Core scripts use the Python standard library and run locally with **0 AI-token c
 | <code>.json</code> | ✅ Extract + inject. JSON is re-serialized; whitespace and formatting may change, while the data is preserved. |
 | <code>.csv</code> / <code>.tsv</code> | ✅ Extract + inject. CSV is re-serialized; the script warns that quoting / spacing may change. |
 | <code>.txt</code> | ✅ Extract + inject for supported line-based text. |
-| <code>.po</code> / <code>.pot</code> | ⚠️ Can be identified as localization candidates by engine detection, but gettext PO extraction is not yet implemented in the core. |
+| <code>.xml</code> / <code>.yaml</code> / <code>.yml</code> | ✅ Extract + inject for supported plain-text content. |
+| <code>.po</code> / <code>.pot</code> | ✅ Extract + inject (gettext adapter). |
 | <code>.pak</code> / <code>.upk</code> / <code>.assets</code> / <code>.bundle</code> / <code>.vpk</code> / <code>.pck</code> / <code>.locres</code> and other proprietary containers | ⚠️ Not extracted by the core scripts. A maintained, version-compatible tool or a dedicated adapter is required. |
 
 ---
@@ -541,7 +546,7 @@ python scripts/selftest_adapters.py
 <summary><strong>⚠️ Limitations — technical boundaries and safety notes</strong></summary>
 
 - Binary archives and proprietary formats are **not** extracted by the core scripts. Engine detection does not mean that a container can be unpacked.
-- Godot <code>.po</code> / <code>.pot</code> files are localization candidates only; gettext extraction still needs a dedicated adapter or verified conversion.
+- Godot <code>.po</code> / <code>.pot</code> files are now parsed by the core extractor; <code>.pck</code> unpacking is still not provided.
 - Manual Handoff is manual file transfer, not an API integration. It needs no API key or paid API, but the chosen chat service's own limits still apply.
 - The handoff ZIP contains the declared batches and instructions, not the original game, reports, normalized full-source corpus or local helper scripts.
 - Token counts from <code>split_batches.py</code> are configurable estimates, not exact tokenizer measurements.
@@ -593,7 +598,7 @@ If this saved you tokens, a ⭐ on the repo helps other localizers find it.
 - **حماية أقوى:** فحص الحزمة بيرفض مجلدات symlink، وترتيب جولات الترجمة التلقائي بقى رقميًا بشكل صحيح.
 - **اختبارات أوسع:** CI بيختبر Windows وUbuntu مع Python 3.10 و3.12. الاختبارات دي صناعية؛ مش بديل عن تجربة اللعبة فعليًا.
 
-**حالة اختبار الألعاب:** لسه فيه تقرير لعبة حقيقية واحد فقط، وهو Hollow Knight، والعربية شغالة جزئيًا. تجربة Hollow Knight اتعملت بأدوات UnityPy منفصلة، مش بالـ extractor الأساسي الموجود في المشروع.
+**حالة اختبار الألعاب:** فيه تقريرين للعبة حقيقية: Librerama 0.7.0 (Godot 4.6.2؛ العربية اتأكدت في شاشات القائمة الرئيسية والإعدادات اللي اتجربت) وHollow Knight، والعربية شغالة جزئيًا. تجربة Hollow Knight اتعملت بأدوات UnityPy منفصلة، مش بالـ extractor الأساسي الموجود في المشروع.
 
 ### ✨ الجديد في الإصدار 1.3.0
 
@@ -850,3 +855,4 @@ python scripts\selftest_adapters.py
 [MIT](LICENSE)
 
 </div>
+
