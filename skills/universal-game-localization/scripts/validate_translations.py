@@ -1,5 +1,28 @@
 #!/usr/bin/env python3
-"""Heuristic structural and localization QA for normalized translation JSON."""
+"""Heuristic structural and localization QA for normalized translation JSON.
+
+Optional glossary enforcement: pass ``--glossary <json>`` to require that
+whenever an original (source) string contains a glossary term, its
+translation contains one of the required target term(s) for that term.
+
+Glossary JSON format: a JSON object mapping a source term (string) to the
+required target term(s) -- either a single string or a list of strings,
+e.g. ``{"Start": "ابدأ"}`` or ``{"Start": ["ابدأ", "بدء"]}``. An optional
+top-level wrapper is also accepted: ``{"terms": {...}}``. Keys starting
+with ``"_"`` (e.g. ``"_comment"``) are ignored. Malformed JSON or wrong
+types (non-object top level, non-string term, or a value that is neither a
+non-empty string nor a non-empty list of non-empty strings) are rejected
+with a clear error.
+
+Matching is case-sensitive. The source term is matched as a substring of
+the plain original text (placeholder/markup tokens stripped, the same way
+``strip_tokens`` does elsewhere in this validator). For a term that is a
+single word made only of letters, the match is whole-word-aware: it must
+not occur inside a longer word (e.g. "Start" does not match "Restart").
+Terms containing spaces or non-letters are matched as plain substrings.
+Entries whose translation is blank are not flagged by the glossary check
+(they are already reported as blank translations).
+"""
 from pathlib import Path
 import argparse
 import collections
@@ -39,6 +62,58 @@ def strip_tokens(value):
 def short(values, n=40):
     values = list(values)
     return repr(values[:n]) + (f" ... (+{len(values) - n} more)" if len(values) > n else "")
+
+
+def load_glossary(path):
+    """Load and validate a glossary JSON file.
+
+    Returns a dict mapping source term -> list of required target terms.
+    Accepts a bare mapping or a ``{"terms": {...}}`` wrapper, and ignores
+    keys starting with ``"_"`` (e.g. ``"_comment"``). Raises SystemExit
+    with a clear message on malformed JSON or wrong types.
+    """
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as ex:
+        raise SystemExit(f"Invalid glossary file: {ex}")
+    if not isinstance(data, dict):
+        raise SystemExit("Invalid glossary file: top level must be a JSON object")
+    if "terms" in data:
+        mapping = data["terms"]
+        if not isinstance(mapping, dict):
+            raise SystemExit("Invalid glossary file: 'terms' must be a JSON object")
+    else:
+        mapping = data
+    glossary = {}
+    for term, required in mapping.items():
+        if term.startswith("_"):
+            continue
+        if not isinstance(term, str) or not term:
+            raise SystemExit("Invalid glossary file: glossary terms must be non-empty strings")
+        if isinstance(required, str):
+            required = [required]
+        if (not isinstance(required, list) or not required
+                or not all(isinstance(item, str) and item for item in required)):
+            raise SystemExit(
+                f"Invalid glossary file: value for term {term!r} must be a "
+                "non-empty string or a non-empty list of non-empty strings"
+            )
+        glossary[term] = required
+    return glossary
+
+
+def glossary_term_present(text, term):
+    """Case-sensitive match of a glossary term in plain (token-stripped) text.
+
+    A term that is a single word made only of letters is matched
+    whole-word-aware: it must not occur inside a longer word, so "Start"
+    matches "Start" and "Start!" but not "Restart". Any other term
+    (multi-word, or containing digits/punctuation) is matched as a plain
+    substring.
+    """
+    if term.isalpha() and " " not in term:
+        return re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", text) is not None
+    return term in text
 
 
 def markup_issues(value):
@@ -83,6 +158,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("input", help="merged or batch JSON with 'entries'")
     p.add_argument("--source", help="normalized source JSON: also checks IDs and unchanged originals")
+    p.add_argument("--glossary", help="glossary JSON: map source term to required target term(s) "
+                                       "(string or list of strings); optional {\"terms\": {...}} wrapper; "
+                                       "keys starting with '_' are ignored")
     p.add_argument("--report", default="validation_report.txt")
     p.add_argument("--lang", default="", help="target language code (default: project.target_language)")
     p.add_argument("--max-ratio", type=float, default=2.0, help="length-ratio warning threshold")
@@ -105,6 +183,8 @@ def main():
     except (OSError, json.JSONDecodeError, AttributeError, ValueError) as ex:
         raise SystemExit(f"Invalid input: {ex}")
     is_ar = lang.startswith("ar")
+
+    glossary = load_glossary(args.glossary) if args.glossary else {}
 
     errors, warns = collections.defaultdict(list), collections.defaultdict(list)
     ids = [entry.get("id") for entry in entries]
@@ -171,6 +251,15 @@ def main():
         if (orig[:1].isspace() != tr[:1].isspace()) or (orig[-1:].isspace() != tr[-1:].isspace()):
             warns["Leading/trailing whitespace differs"].append(eid)
         plain_orig = strip_tokens(orig)
+        if glossary:
+            plain_tr = strip_tokens(tr)
+            for source_term, required in glossary.items():
+                if glossary_term_present(plain_orig, source_term) and not any(
+                    req in plain_tr for req in required
+                ):
+                    errors["Glossary term missing"].append(
+                        f"{eid}: {source_term} -> {', '.join(required)}"
+                    )
         if tr.strip() == orig.strip() and len(LATIN_RE.findall(plain_orig)) > 3:
             warns["Identical to original (possibly untranslated)"].append(eid)
         if is_ar:
