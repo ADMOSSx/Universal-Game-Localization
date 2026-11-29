@@ -756,7 +756,7 @@ python scripts\engine_adapters.py "D:\Games\MyGame" --out "D:\localization-work\
 | **Unity** | Mono وIL2CPP وعلامات ملفات المحرك | ملفات <code>.assets</code> و<code>.bundle</code> مش بتتفك بواسطة الـ adapter. |
 | **Unreal Engine 3** | <code>.upk</code> و<code>CookedPC</code> وملفات <code>.int</code> | بعض ملفات <code>.int</code> النصية ممكن تتعالج حسب الترميز والصيغة. |
 | **Unreal Engine 4/5** | <code>.uasset</code> و<code>.umap</code> و<code>.locres</code> وIoStore <code>.utoc</code> / <code>.ucas</code> | الأرشيفات وملفات localization الثنائية مش مدعومة بالاستخراج الأساسي. |
-| **Godot** | <code>project.godot</code> وPCK magic header <code>GDPC</code> وملفات locale المحتملة | <code>.po</code> / <code>.pot</code> يتم اكتشافها لكن استخراج Gettext غير مدعوم حاليًا. |
+| **Godot** | <code>project.godot</code> وPCK magic header <code>GDPC</code> وملفات locale المحتملة | <code>.po</code> / <code>.pot</code> يتم اكتشافها، وتحليل Gettext PO مدعوم دلوقتي في الـ core extractor. ملفات <code>.pck</code> و<code>.translation</code> مش بتتفك. |
 
 الـ adapter أداة تصنيف للقراءة فقط، مش universal archive extractor. اقرأ <code>references/engine-adapters.md</code> لمعرفة الأدلة والقيود بالتفصيل.
 
@@ -799,7 +799,7 @@ python scripts\engine_adapters.py "D:\Games\MyGame" --out "D:\localization-work\
 | <code>.json</code> | ✅ استخراج وحقن، مع إعادة تنسيق JSON عند الكتابة. |
 | <code>.csv</code> / <code>.tsv</code> | ✅ استخراج وحقن، وقد تتغير المسافات أو علامات الاقتباس. |
 | <code>.txt</code> | ✅ استخراج وحقن للنصوص المدعومة. |
-| <code>.po</code> / <code>.pot</code> | ⚠️ يتم اكتشافها، لكن استخراج Gettext يحتاج adapter أو تحويلًا منفصلًا. |
+| <code>.po</code> / <code>.pot</code> | ✅ استخراج وحقن (gettext adapter). |
 | <code>.pak</code> / <code>.upk</code> / <code>.assets</code> / <code>.bundle</code> / <code>.vpk</code> / <code>.pck</code> / <code>.locres</code> | ⚠️ ملفات ثنائية أو خاصة؛ لا يستخرجها الـ core scripts. |
 
 ### ❓ أسئلة شائعة
@@ -831,7 +831,7 @@ python scripts\selftest_adapters.py
 ### ⚠️ حدود لازم تعرفها
 
 - المحركات والأرشيفات الثنائية لا يتم فكها تلقائيًا؛ اكتشاف المحرك لا يعني دعم استخراج كل ملفاته.
-- ملفات Godot <code>.po</code> و<code>.pot</code> تحتاج دعم Gettext منفصل.
+- ملفات Godot <code>.po</code> و<code>.pot</code> بيتم تحليلها دلوقتي بواسطة الـ core extractor؛ فك الـ <code>.pck</code> لسه مش متاح.
 - Manual Handoff نقل ملفات يدوي، وليس تكامل API تلقائيًا.
 - تقدير التوكن في تقسيم الدفعات تقريبي وليس قياسًا مطابقًا لكل موديل.
 - نجاح الفحص البنيوي لا يضمن دقة الترجمة أو ظهورها داخل اللعبة.
@@ -855,4 +855,5 @@ python scripts\selftest_adapters.py
 [MIT](LICENSE)
 
 </div>
+
 
