@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Write translated copies of source text files into a separate patch folder."""
+"""Write translated copies of source text files into a separate patch folder.
+
+Supports INI, JSON, CSV, plain-text, PO, XML and YAML sources (see _textio).
+"""
 from pathlib import Path, PurePosixPath
 import argparse
 import hashlib
@@ -113,7 +116,7 @@ def main():
             problems.append(f"{rel}: missing/invalid files.json metadata")
             continue
         adapter = info.get("adapter")
-        if adapter not in ("ini", "json", "csv", "txt"):
+        if adapter not in ("ini", "json", "csv", "txt", "po", "xml", "yaml"):
             problems.append(f"{rel}: unsupported or invalid adapter {adapter!r}")
             continue
         src = root.joinpath(*PurePosixPath(rel).parts)
