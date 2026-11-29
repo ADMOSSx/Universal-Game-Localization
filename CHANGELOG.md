@@ -1,19 +1,16 @@
 # Changelog
 
-## 1.3.0 — 2026-11-25
-- Added a translator-choice step: current agent/model or provider-neutral Manual Handoff.
-- Hardened handoff preflight against missing, modified, incomplete or mismatched translation batches and source hashes.
-- Improved handoff privacy by redacting the batch manifest's local source path and excluding files not listed in the verified batch manifest.
-- Added provider-neutral instructions, upload/return/resume guidance, rendered language metadata and an automatic translator guide fallback. The ZIP excludes normalized full-source files, reports and local scripts.
-- Clarified that Godot .po files are detectable but are not yet supported by the core text extractor.
-- Added end-to-end regression tests for handoff validation, ZIP contents, path redaction and placeholder rendering.
-
-
-## 1.2.0 — 2026-11-25
-
-- Structured read-only adapters for Unity, Unreal Engine 3/4/5 and Godot.
-- Engine-specific localization candidates, runtime clues, safe next steps and regression tests.
-- Checksum-manifest verification and automated installable release packaging.
+## Unreleased
+- PO/gettext adapter: `_textio.py` now parses gettext `.po` files, with extract/inject wiring in `extract_text.py` / `inject_text.py`.
+- XML and YAML adapters: text extraction/injection now covers `.xml` and `.yaml` / `.yml` files.
+- New read-only `unity_assets.py` helper (UnityPy optional): lists TextAssets inside `.assets` files without modifying them.
+- `validate_translations.py` accepts `--glossary templates/GLOSSARY_TEMPLATE.json` to enforce required glossary terms.
+- New `pyproject.toml` and `ugl` CLI dispatcher (`scripts/cli.py`): helpers can be run as `python scripts/<name>.py` or via `ugl` (`python scripts/cli.py <name>`).
+- Ruff lint config added.
+- New demo-game fixture for synthetic testing.
+- Docs drift fixes: README install-link text corrected; `VERIFICATION.md` and `docs/SUPPORTED_GAMES.md` now record two real-game reports (Hollow Knight 1.5 and Librerama 0.7.0).
+- New `SECURITY.md`.
+- Dependabot config added.
 
 ## 1.4.0 — 2026-11-25
 - Fix: `arabic_lint.py` reported a literal `\n` before Arabic as `mixed-latin` (bad lookbehind).
@@ -49,6 +46,21 @@
 - Tests: expanded synthetic self-tests for JSON/CSV ID collisions, markup nesting, source integrity, safe output paths and overwrite protection.
 - Fix: manifest verification now rejects symlinked directories instead of accidentally skipping them as directories.
 - Fix: auto-detected return folders are sorted naturally, so returned_10 correctly comes after returned_2.
+
+## 1.3.0 — 2026-11-25
+- Added a translator-choice step: current agent/model or provider-neutral Manual Handoff.
+- Hardened handoff preflight against missing, modified, incomplete or mismatched translation batches and source hashes.
+- Improved handoff privacy by redacting the batch manifest's local source path and excluding files not listed in the verified batch manifest.
+- Added provider-neutral instructions, upload/return/resume guidance, rendered language metadata and an automatic translator guide fallback. The ZIP excludes normalized full-source files, reports and local scripts.
+- Clarified that Godot .po files are detectable but are not yet supported by the core text extractor.
+- Added end-to-end regression tests for handoff validation, ZIP contents, path redaction and placeholder rendering.
+
+
+## 1.2.0 — 2026-11-25
+
+- Structured read-only adapters for Unity, Unreal Engine 3/4/5 and Godot.
+- Engine-specific localization candidates, runtime clues, safe next steps and regression tests.
+- Checksum-manifest verification and automated installable release packaging.
 
 ## 0.3.3
 - Docs: new README with banner, pipeline diagram, real terminal output and size chart (SVGs in `docs/images/`).
