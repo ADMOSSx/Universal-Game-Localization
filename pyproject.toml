@@ -1,0 +1,35 @@
+# NOTE: packaging is new in this branch and has NOT been verified by running
+# `pip install` — the maintainer/CI should verify it before release.
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "universal-game-localization"
+version = "1.4.0"
+description = "Localize games without burning your AI quota."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+# Entry point: cli.py lives at skills/universal-game-localization/scripts/cli.py
+# and is shipped as a top-level `cli` module via the [tool.hatch.build]
+# force-include below.
+ugl = "cli:main"
+
+[tool.hatch.build]
+force-include = {
+  "skills/universal-game-localization/scripts/cli.py" = "cli.py"
+}
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# The lint job only enforces E/F for now.
+select = ["E", "F"]
+ignore = ["E501"]
