@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+- PO/gettext adapter: `_textio.py` now parses gettext `.po` files, with extract/inject wiring in `extract_text.py` / `inject_text.py`.
+- XML and YAML adapters: text extraction/injection now covers `.xml` and `.yaml` / `.yml` files.
+- New read-only `unity_assets.py` helper (UnityPy optional): lists TextAssets inside `.assets` files without modifying them.
+- `validate_translations.py` accepts `--glossary templates/GLOSSARY_TEMPLATE.json` to enforce required glossary terms.
+- New `pyproject.toml` and `ugl` CLI dispatcher (`scripts/cli.py`): helpers can be run as `python scripts/<name>.py` or via `ugl` (`python scripts/cli.py <name>`).
+- Ruff lint config added.
+- New demo-game fixture for synthetic testing.
+- Docs drift fixes: README install-link text corrected; `VERIFICATION.md` and `docs/SUPPORTED_GAMES.md` now record two real-game reports (Hollow Knight 1.5 and Librerama 0.7.0).
+- New `SECURITY.md`.
+- Dependabot config added.
+
 ## 1.4.0 — 2026-11-25
 - Fix: `arabic_lint.py` reported a literal `\n` before Arabic as `mixed-latin` (bad lookbehind).
 - Fix: `arabic_lint.py` now uses the validator's token regex (`%1$s`, `%.2f`, `[NAME]`, `${x}`, BBCode).
