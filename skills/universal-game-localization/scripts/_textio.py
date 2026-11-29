@@ -1,5 +1,5 @@
 """Shared helpers for extract_text.py / inject_text.py (standard library only).
-Adapters: ini (.ini .int .properties .lng), json, csv (.csv .tsv), txt.
+Adapters: ini (.ini .int .properties .lng), json, csv (.csv .tsv), txt, po (.po).
 Entry IDs are deterministic and collision-resistant within each source file.
 """
 import csv
@@ -13,7 +13,7 @@ SECT = re.compile(r"^\s*\[(.+?)\]\s*$")
 KV = re.compile(r"^\s*[^=;#!\[\s][^=]*?\s*=\s*")
 SKIP_VALUE = re.compile(r"^[\w./\\:-]+\.(png|jpg|jpeg|ogg|wav|mp3|json|js|ogv|webm|ttf|otf|dds|tga)$", re.I)
 ADAPTERS = {".ini": "ini", ".int": "ini", ".properties": "ini", ".lng": "ini",
-            ".json": "json", ".csv": "csv", ".tsv": "csv", ".txt": "txt"}
+            ".json": "json", ".csv": "csv", ".tsv": "csv", ".txt": "txt", ".po": "po"}
 HEADER_GUESS = ("text", "string", "english", "en", "original", "source", "content", "message", "dialogue")
 
 
@@ -236,6 +236,210 @@ def txt_apply(text, opts, trans):
     return "".join(lines), applied, skipped
 
 
+# ---------- PO / gettext ----------
+# Round-trip strategy: each entry keeps its raw source lines and, for every
+# msgstr form, the exact line span and quote column of its string literal(s).
+# po_apply only rewrites a msgstr span when its translation differs from the
+# original; unchanged entries are therefore left byte-for-byte untouched, so
+# re-serializing with identical translations reproduces the original file
+# bytes (quoting, escaping, line breaks, comment placement and header
+# included). A changed msgstr is rewritten as one quoted, escaped line.
+_PO_KEYWORD = re.compile(r"^(msgctxt|msgid_plural|msgid|msgstr(?:\[(\d+)\])?)\s+(.*)$")
+_PO_ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "t": "\t", "r": "\r"}
+
+
+def _po_escape(s):
+    return (s.replace("\\", "\\\\").replace('"', '\\"')
+             .replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r"))
+
+
+def _po_parse_literal(raw, line_no):
+    """Parse one PO quoted string (raw is the text after the keyword, or a
+    continuation line); return the unescaped value. Fail closed on
+    unbalanced quotes or trailing junk after the closing quote."""
+    s = raw.lstrip()
+    if not s.startswith('"'):
+        raise ValueError(f"PO line {line_no}: expected a quoted string")
+    out = []
+    i = 1
+    while i < len(s):
+        ch = s[i]
+        if ch == '"':
+            if s[i + 1:].strip():
+                raise ValueError(f"PO line {line_no}: unexpected text after closing quote")
+            return "".join(out)
+        if ch == "\\":
+            if i + 1 >= len(s):
+                raise ValueError(f"PO line {line_no}: unbalanced quotes in PO string")
+            out.append(_PO_ESCAPES.get(s[i + 1], s[i + 1]))
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    raise ValueError(f"PO line {line_no}: unbalanced quotes in PO string")
+
+
+def _po_new_entry(start):
+    return {"is_header": False, "msgctxt": None, "msgid": None,
+            "msgid_plural": None, "msgstr": [], "msgstr_spans": [],
+            "msgstr_indexed": None, "raw_lines": [], "start": start,
+            "has_content": False, "index": None}
+
+
+def po_parse(text, opts):
+    lines = text.splitlines(keepends=True)
+    # Split into blocks separated by blank lines; each block is one entry
+    # (comments-only blocks, e.g. obsolete "#~" entries, are preserved as
+    # entries with no msgid and produce no item).
+    blocks, cur_block = [], []
+    for i, raw in enumerate(lines):
+        if raw.strip() == "":
+            if cur_block:
+                blocks.append(cur_block)
+                cur_block = []
+        else:
+            cur_block.append((i, raw))
+    if cur_block:
+        blocks.append(cur_block)
+
+    entries, items, seen = [], [], set()
+    next_index = 0
+    for block in blocks:
+        entry = _po_new_entry(block[0][0])
+        current = None  # (kind, msgstr form index or None)
+        for line_no, raw in block:
+            body = raw.rstrip("\r\n")
+            eol = raw[len(body):]
+            entry["raw_lines"].append(raw)
+            stripped = body.strip()
+            if stripped.startswith("#"):
+                # Translator / extracted / reference / flag / previous
+                # comments (#, #., #:, #|) and obsolete (#~) lines: kept
+                # verbatim via raw_lines; they end any string continuation.
+                current = None
+                continue
+            if stripped.startswith('"'):
+                if current is None:
+                    raise ValueError(f"PO line {line_no + 1}: continued string without a preceding msgid/msgstr")
+                value = _po_parse_literal(stripped, line_no + 1)
+                kind, form = current
+                if kind == "msgstr":
+                    entry["msgstr"][form] += value
+                    entry["msgstr_spans"][form]["lines"].append(line_no)
+                    entry["msgstr_spans"][form]["eol"] = eol
+                else:
+                    entry[kind] = (entry[kind] or "") + value
+                continue
+            m = _PO_KEYWORD.match(stripped)
+            if not m:
+                raise ValueError(f"PO line {line_no + 1}: malformed PO line: {stripped!r}")
+            keyword, idx_s, rest = m.group(1), m.group(2), m.group(3)
+            value = _po_parse_literal(rest, line_no + 1)
+            entry["has_content"] = True
+            if keyword == "msgctxt":
+                if entry["msgid"] is not None:
+                    raise ValueError(f"PO line {line_no + 1}: msgctxt must come before msgid")
+                if entry["msgctxt"] is not None:
+                    raise ValueError(f"PO line {line_no + 1}: duplicate msgctxt")
+                entry["msgctxt"] = value
+                current = ("msgctxt", None)
+            elif keyword == "msgid":
+                if entry["msgid"] is not None:
+                    raise ValueError(f"PO line {line_no + 1}: duplicate msgid in one entry")
+                entry["msgid"] = value
+                current = ("msgid", None)
+            elif keyword == "msgid_plural":
+                if entry["msgid"] is None:
+                    raise ValueError(f"PO line {line_no + 1}: msgid_plural without msgid")
+                if entry["msgid_plural"] is not None:
+                    raise ValueError(f"PO line {line_no + 1}: duplicate msgid_plural")
+                entry["msgid_plural"] = value
+                current = ("msgid_plural", None)
+            else:  # msgstr / msgstr[n]
+                if entry["msgid"] is None:
+                    raise ValueError(f"PO line {line_no + 1}: msgstr without msgid")
+                indexed = idx_s is not None
+                if entry["msgstr_indexed"] is None:
+                    entry["msgstr_indexed"] = indexed
+                elif entry["msgstr_indexed"] != indexed:
+                    raise ValueError(f"PO line {line_no + 1}: mixed msgstr and msgstr[n] in one entry")
+                if indexed:
+                    form = int(idx_s)
+                    if form != len(entry["msgstr"]):
+                        raise ValueError(f"PO line {line_no + 1}: msgstr indices must be contiguous from 0")
+                else:
+                    if entry["msgstr"]:
+                        raise ValueError(f"PO line {line_no + 1}: duplicate msgstr")
+                    form = 0
+                entry["msgstr"].append(value)
+                entry["msgstr_spans"].append(
+                    {"lines": [line_no], "quote_col": body.index('"'), "eol": eol})
+                current = ("msgstr", form)
+        entries.append(entry)
+        if not entry["has_content"]:
+            continue
+        if entry["msgid"] is None:
+            raise ValueError("PO entry has msgstr/msgctxt without msgid")
+        if not entry["msgstr"]:
+            raise ValueError(f"PO entry for msgid {entry['msgid']!r} has no msgstr")
+        if entry["msgid_plural"] is not None and not entry["msgstr_indexed"]:
+            raise ValueError(f"PO entry for msgid {entry['msgid']!r}: plural entry needs msgstr[n] forms")
+        if entry["msgid_plural"] is None and entry["msgstr_indexed"]:
+            raise ValueError(f"PO entry for msgid {entry['msgid']!r}: singular entry must use plain msgstr")
+        key = (entry["msgctxt"], entry["msgid"])
+        if key in seen:
+            raise ValueError(f"PO duplicate msgid {entry['msgid']!r} with context {entry['msgctxt']!r}")
+        seen.add(key)
+        if entry["msgid"] == "":
+            entry["is_header"] = True
+            continue
+        entry["index"] = next_index
+        next_index += 1
+        items.append({"sid": f"po:{entry['index']}", "original": entry["msgid"],
+                      "plural": entry["msgid_plural"], "context": entry["msgctxt"],
+                      "msgstr": list(entry["msgstr"]), "index": entry["index"]})
+    return entries, items
+
+
+def po_apply(text, opts, trans):
+    lines = text.splitlines(keepends=True)
+    entries, items = po_parse(text, opts)
+    by_index = {e["index"]: e for e in entries if e["index"] is not None}
+    applied, skipped = 0, []
+    for it in items:
+        t = trans.get(it["sid"])
+        if t is None:
+            continue
+        if isinstance(t, str):
+            # A plain string replaces msgstr[0] only; other plural forms
+            # are left unchanged. Pass a list/tuple to translate all forms.
+            forms = [t]
+        elif isinstance(t, (list, tuple)):
+            forms = list(t)
+            if len(forms) != len(it["msgstr"]):
+                skipped.append((it["sid"], f"expected {len(it['msgstr'])} plural form(s), got {len(forms)}"))
+                continue
+        else:
+            raise TypeError(f"Translation for {it['sid']} must be a string or a list of strings.")
+        entry = by_index[it["index"]]
+        changed = False
+        for form, new in enumerate(forms):
+            if not isinstance(new, str):
+                raise TypeError(f"Translation for {it['sid']} must be a string or a list of strings.")
+            if new == entry["msgstr"][form]:
+                continue  # Unchanged: leave the raw lines untouched (byte-stable).
+            span = entry["msgstr_spans"][form]
+            first = span["lines"][0]
+            prefix = lines[first][:span["quote_col"]]
+            lines[first] = prefix + '"' + _po_escape(new) + '"' + span["eol"]
+            for extra in span["lines"][1:]:
+                lines[extra] = ""
+            changed = True
+        if changed:
+            applied += 1
+    return "".join(lines), applied, skipped
+
+
 def parse(adapter, text, opts):
     if adapter == "ini":
         return ini_parse(text, opts)[1]
@@ -243,11 +447,13 @@ def parse(adapter, text, opts):
         return json_parse(text, opts)[1]
     if adapter == "csv":
         return csv_parse(text, opts)[1]
+    if adapter == "po":
+        return po_parse(text, opts)[1]
     return txt_parse(text, opts)[1]
 
 
 def apply(adapter, text, opts, trans):
-    adapters = {"ini": ini_apply, "json": json_apply, "csv": csv_apply, "txt": txt_apply}
+    adapters = {"ini": ini_apply, "json": json_apply, "csv": csv_apply, "txt": txt_apply, "po": po_apply}
     if adapter not in adapters:
         raise ValueError(f"Unsupported adapter: {adapter}")
     return adapters[adapter](text, opts, trans)
